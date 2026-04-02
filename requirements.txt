@@ -1,0 +1,15 @@
+# PGO-OpenEnv Python dependencies
+
+# Web framework
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+
+# Data validation
+pydantic>=2.5.0
+
+# HTTP client (for baseline agent)
+httpx>=0.27.0
+openai>=1.30.0
+
+# Numeric utilities (optional, for future cost-model work)
+numpy>=1.26.0

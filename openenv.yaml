@@ -1,0 +1,128 @@
+# openenv.yaml
+# ============
+# OpenEnv environment manifest for the PGO (Profile-Guided Optimization) environment.
+# This file is read by `openenv validate` to check compliance.
+
+name: pgo-openenv
+version: "1.0.0"
+description: >
+  Profile-Guided Optimization environment for LLM agents.
+  Agents receive a C source file and its detailed performance profile
+  (flamegraph, cache miss rates, heap allocation counts) and must
+  identify the bottleneck, write optimized source code, and optionally
+  refine it based on profiling feedback.
+  Reflects the real-world workflow of a performance engineer in a datacenter.
+
+author: "ScalerxOpenEnv Hackathon — PGO Team"
+license: MIT
+tags:
+  - compiler-optimization
+  - performance-engineering
+  - c-programming
+  - profile-guided
+  - systems
+
+# ---------------------------------------------------------------------------
+# Tasks
+# ---------------------------------------------------------------------------
+tasks:
+  - id: cache_thrash
+    difficulty: easy
+    description: >
+      Fix a 256×256 matrix multiplication whose inner loop accesses a
+      row-major array in column-major order, causing ~38% L1 cache miss rate.
+    target_metric: speedup
+    target_value: 4.0
+    grader: deterministic
+    grader_notes: >
+      Scores from 0.0–1.0. Compilation (0.15), functional correctness via
+      3 test seeds (0.30), log-normalised speedup (0.40), correct bottleneck
+      identification (0.10), speedup prediction accuracy (0.05).
+
+  - id: malloc_hotpath
+    difficulty: medium
+    description: >
+      Eliminate per-iteration malloc/free from an insertion sort operating
+      on 6,000 reverse-sorted integers. Profiler shows 60–80% of time
+      inside malloc/free internals with 5,999 heap allocations.
+    target_metric: speedup
+    target_value: 5.0
+    grader: deterministic
+
+  - id: quadratic_search
+    difficulty: hard
+    description: >
+      Replace an O(N²) pair-sum search that traverses a heap-scattered
+      linked list (N=3,000 nodes) with an O(N) solution. Two compounding
+      bottlenecks: algorithmic complexity AND cache-hostile pointer chasing.
+      Requires correct identification of BOTH bottlenecks to score full marks.
+    target_metric: speedup
+    target_value: 10.0
+    grader: deterministic
+
+# ---------------------------------------------------------------------------
+# Interface
+# ---------------------------------------------------------------------------
+interface:
+  reset:
+    method: POST
+    path: /reset
+    returns: PGOObservation
+  step:
+    method: POST
+    path: /step
+    accepts: PGOAction     # union of AnalysisAction | OptimizationAction | RefinementAction
+    returns: [PGOObservation, PGOReward, bool, dict]
+  state:
+    method: GET
+    path: /state
+    returns: EpisodeState
+
+schema_module: env.models
+
+# ---------------------------------------------------------------------------
+# Reward
+# ---------------------------------------------------------------------------
+reward:
+  type: multi_component
+  range: [0.0, 1.0]
+  dense: true          # signal at every step (analysis, optimization, refinement)
+  components:
+    - name: compilation_score
+      max: 0.15
+      description: Code compiles without errors
+    - name: correctness_score
+      max: 0.30
+      description: Output matches baseline on 3 test inputs (partial credit per seed)
+    - name: performance_score
+      max: 0.40
+      description: Log-normalised speedup relative to target_speedup
+    - name: diagnostic_score
+      max: 0.10
+      description: Correct bottleneck type identified in analysis step
+    - name: prediction_score
+      max: 0.05
+      description: Predicted speedup within ±30% of actual speedup
+
+# ---------------------------------------------------------------------------
+# Episode
+# ---------------------------------------------------------------------------
+episode:
+  max_steps: 3
+  termination:
+    - condition: performance_score >= 0.5 of max after optimization step
+      done: true
+    - condition: step >= max_steps
+      done: true
+
+# ---------------------------------------------------------------------------
+# Deployment
+# ---------------------------------------------------------------------------
+deployment:
+  type: docker
+  port: 7860
+  health_check: GET /health
+  baseline_script: baseline/agent.py
+  baseline_env_vars:
+    - OPENAI_API_KEY
+    - PGO_ENV_URL   # optional, defaults to http://localhost:7860

@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PGO-OpenEnv Playground</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,300;0,400;0,600;0,700;1,400&family=Unbounded:wght@300;700&display=swap');
+
+:root {
+  --bg:         #06090a;
+  --surface:    #0c1214;
+  --surface2:   #101618;
+  --border:     #182028;
+  --green:      #00e676;
+  --green-dim:  #003d20;
+  --green-glow: rgba(0,230,118,0.15);
+  --amber:      #ffab00;
+  --amber-dim:  rgba(255,171,0,0.12);
+  --red:        #ff5252;
+  --blue:       #40c4ff;
+  --text:       #8ab4a0;
+  --text-hi:    #c8e6d0;
+  --muted:      #2e4838;
+  --muted2:     #4a6858;
+  --scan:       rgba(0,230,118,0.012);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* scanlines */
+body::before {
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9999;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,var(--scan) 2px,var(--scan) 4px);
+}
+/* vignette */
+body::after {
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:9998;
+  background:radial-gradient(ellipse at 50% 50%,transparent 55%,rgba(0,0,0,0.55) 100%);
+}
+
+/* ══════════════════════════ HEADER ══════════════════════════ */
+.hdr {
+  display:flex;align-items:center;gap:1rem;
+  padding:0.55rem 1rem;
+  border-bottom:1px solid var(--border);
+  background:var(--bg);
+  position:sticky;top:0;z-index:100;
+}
+.logo {
+  font-family:'Unbounded',sans-serif;font-size:0.95rem;font-weight:700;
+  color:var(--green);letter-spacing:0.5px;
+  text-shadow:0 0 18px rgba(0,230,118,0.35);
+}
+.logo em{color:var(--amber);font-style:normal}
+.hdr-tag{
+  font-size:0.58rem;letter-spacing:2px;text-transform:uppercase;
+  color:var(--muted2);padding:0.15rem 0.5rem;
+  border:1px solid var(--muted);border-radius:2px;
+}
+.hdr-status{margin-left:auto;font-size:0.62rem;color:var(--muted2);text-align:right}
+.dot{
+  display:inline-block;width:6px;height:6px;border-radius:50%;
+  background:var(--green);box-shadow:0 0 6px var(--green);
+  margin-right:5px;vertical-align:middle;
+  animation:blink 2s ease-in-out infinite;
+}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ══════════════════════════ LAYOUT ══════════════════════════ */
+.app {
+  display:grid;
+  grid-template-columns:300px 1fr 300px;
+  grid-template-rows:1fr;
+  height:calc(100vh - 41px);
+}
+
+/* ══════════════════════════ LEFT COLUMN ══════════════════════════ */
+.left{border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+
+.panel-label{
+  font-size:0.58rem;letter-spacing:3px;text-transform:uppercase;
+  color:var(--muted2);padding:0.6rem 0.9rem 0.4rem;
+  border-bottom:1px solid var(--border);flex-shrink:0;
+}
+
+.task-list{padding:0.6rem 0.8rem;display:flex;flex-direction:column;gap:0.4rem;
+  border-bottom:1px solid var(--border);flex-shrink:0}
+
+.tbtn {
+  background:var(--surface);border:1px solid var(--border);
+  color:var(--text);font-family:'IBM Plex Mono',monospace;font-size:0.7rem;
+  padding:0.5rem 0.7rem;cursor:pointer;text-align:left;border-radius:2px;
+  transition:all .15s;display:flex;align-items:center;gap:0.5rem;
+}
+.tbtn:hover{border-color:var(--green-dim);color:var(--green)}
+.tbtn.active{border-color:var(--green);color:var(--green);background:var(--green-glow)}
+.tbadge{font-size:0.55rem;padding:0.1rem 0.35rem;border-radius:2px;margin-left:auto;font-weight:600}
+.easy  {background:#03200e;color:#00e676;border:1px solid #00e676}
+.medium{background:#221800;color:#ffab00;border:1px solid #ffab00}
+.hard  {background:#220808;color:#ff5252;border:1px solid #ff5252}
+
+.profile-scroll{flex:1;overflow-y:auto;padding:0.7rem 0.9rem;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+
+.pgroup{margin-bottom:0.8rem}
+.pgroup-hd{font-size:0.56rem;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--muted2);margin-bottom:0.35rem;padding-bottom:0.2rem;
+  border-bottom:1px solid var(--border)}
+
+.mrow{display:flex;justify-content:space-between;align-items:baseline;
+  padding:0.18rem 0;font-size:0.68rem}
+.mlabel{color:var(--muted2)}
+.mval{color:var(--green);font-weight:600}
+.mval.warn{color:var(--amber)}
+.mval.crit{color:var(--red)}
+
+.mbar{height:2px;background:var(--green-dim);border-radius:1px;
+  margin:1px 0 4px;overflow:hidden}
+.mfill{height:100%;background:var(--green);border-radius:1px;
+  transition:width .5s cubic-bezier(.4,0,.2,1)}
+.mfill.warn{background:var(--amber)}
+.mfill.crit{background:var(--red)}
+
+.flame-box{
+  background:#040708;border:1px solid var(--border);border-radius:2px;
+  padding:0.5rem;font-size:0.6rem;color:var(--text);
+  white-space:pre-wrap;word-break:break-word;
+  max-height:230px;overflow-y:auto;line-height:1.4;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+
+/* ══════════════════════════ MIDDLE COLUMN ══════════════════════════ */
+.mid{display:flex;flex-direction:column;overflow:hidden}
+
+/* ─── SCORE CHART SECTION ─── */
+.chart-section{
+  border-bottom:1px solid var(--border);padding:0.7rem 1rem 0.6rem;
+  flex-shrink:0;background:var(--surface);
+}
+.chart-top{display:flex;align-items:baseline;gap:0.7rem;margin-bottom:0.5rem}
+.chart-title{font-size:0.58rem;letter-spacing:3px;text-transform:uppercase;color:var(--muted2)}
+.chart-score{
+  font-family:'Unbounded',sans-serif;font-size:1.5rem;
+  color:var(--green);text-shadow:0 0 20px rgba(0,230,118,.4);
+  transition:all .4s;
+}
+.chart-score.zero{color:var(--muted)}
+.chart-max{font-size:0.65rem;color:var(--muted2)}
+
+/* SVG chart */
+.chart-wrap{position:relative;width:100%;height:80px}
+#score-svg{width:100%;height:100%}
+
+/* component breakdown bars */
+.comp-bars{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:0.4rem;
+  margin-top:0.5rem;
+}
+.comp-item{display:flex;flex-direction:column;gap:0.2rem}
+.comp-label{font-size:0.52rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted2)}
+.comp-track{height:4px;background:var(--green-dim);border-radius:2px;overflow:hidden}
+.comp-fill{height:100%;background:var(--green);border-radius:2px;
+  width:0%;transition:width .6s cubic-bezier(.4,0,.2,1)}
+.comp-fill.warn{background:var(--amber)}
+.comp-val{font-size:0.62rem;color:var(--green);font-weight:600}
+.comp-val.zero{color:var(--muted)}
+
+/* step indicators */
+.step-row{display:flex;align-items:center;gap:0.6rem;padding:0.4rem 1rem;
+  border-bottom:1px solid var(--border);flex-shrink:0;background:var(--surface2)}
+.step-pip{
+  display:flex;align-items:center;gap:0.35rem;
+  font-size:0.62rem;color:var(--muted2);
+  padding:0.2rem 0.6rem;border:1px solid var(--border);border-radius:2px;
+  transition:all .25s;
+}
+.step-pip.active{border-color:var(--green);color:var(--green);
+  background:var(--green-glow);box-shadow:0 0 8px rgba(0,230,118,.15)}
+.step-pip.done{border-color:var(--green-dim);color:var(--green-dim);background:transparent}
+.step-pip .pip-r{font-weight:600;color:inherit}
+.step-arrow{color:var(--muted);font-size:0.6rem}
+.ep-hist{margin-left:auto;font-size:0.6rem;color:var(--muted2);display:flex;gap:0.8rem}
+.ep-hist span{display:flex;flex-direction:column;align-items:center;gap:0.1rem}
+.ep-hist .eh-r{font-family:'Unbounded',sans-serif;font-size:0.75rem;color:var(--text)}
+
+/* log terminal */
+.log-term{
+  flex:1;overflow-y:auto;padding:0.6rem 1rem;background:#040708;
+  font-size:0.68rem;scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+}
+.ll{padding:0.12rem 0;border-bottom:1px solid rgba(24,32,40,0.6);
+  animation:fi .18s ease;display:flex;gap:0.5rem}
+@keyframes fi{from{opacity:0;transform:translateX(-3px)}to{opacity:1;transform:none}}
+.ll .ts{color:var(--muted);flex-shrink:0;width:36px}
+.ll.ls{color:var(--blue)}
+.ll.step{color:var(--green)}
+.ll.end{color:var(--amber);font-weight:600}
+.ll.err{color:var(--red)}
+.ll.info{color:var(--muted2)}
+
+/* action panel */
+.action-panel{border-top:1px solid var(--border);background:var(--surface);
+  flex-shrink:0;padding:0.7rem 1rem}
+
+.done-banner{
+  display:none;border:1px solid var(--green);background:var(--green-glow);
+  border-radius:2px;padding:0.6rem 0.9rem;margin-bottom:0.6rem;
+  font-size:0.72rem;color:var(--green);
+}
+.done-banner.fail{border-color:var(--amber);background:var(--amber-dim);color:var(--amber)}
+.done-banner .big{font-family:'Unbounded',sans-serif;font-size:1rem;display:block;margin-bottom:0.2rem}
+
+.tabs{display:flex;gap:0.25rem;margin-bottom:0.6rem}
+.tab{
+  font-family:'IBM Plex Mono',monospace;font-size:0.6rem;letter-spacing:1px;
+  text-transform:uppercase;padding:0.25rem 0.65rem;
+  border:1px solid var(--border);background:none;color:var(--muted2);
+  cursor:pointer;border-radius:2px;transition:all .15s;
+}
+.tab:hover{color:var(--text)}
+.tab.active{border-color:var(--green);color:var(--green);background:var(--green-glow)}
+.tab:disabled{opacity:.3;cursor:not-allowed}
+
+.fields{display:flex;flex-direction:column;gap:0.45rem}
+.fr{display:flex;gap:0.5rem;align-items:flex-start}
+.fl{font-size:0.6rem;color:var(--muted2);min-width:110px;padding-top:.35rem;
+  letter-spacing:.5px;flex-shrink:0}
+
+input.fi, select.fi, textarea.fi {
+  flex:1;background:#040708;border:1px solid var(--border);
+  color:var(--green);font-family:'IBM Plex Mono',monospace;font-size:0.68rem;
+  padding:0.3rem 0.45rem;border-radius:2px;outline:none;transition:border-color .15s;
+}
+input.fi:focus,select.fi:focus,textarea.fi:focus{
+  border-color:var(--green);box-shadow:0 0 0 1px rgba(0,230,118,.08)}
+select.fi option{background:#040708}
+textarea.fi{resize:vertical;line-height:1.4}
+textarea.code{font-size:0.62rem;min-height:90px}
+
+.submit-row{display:flex;align-items:center;gap:0.8rem;margin-top:0.6rem}
+.btn-go{
+  font-family:'IBM Plex Mono',monospace;font-size:0.68rem;font-weight:600;
+  letter-spacing:2px;text-transform:uppercase;
+  background:var(--green);color:#040708;border:none;
+  padding:0.4rem 1.1rem;cursor:pointer;border-radius:2px;transition:all .15s;
+}
+.btn-go:hover{box-shadow:0 0 18px rgba(0,230,118,.4)}
+.btn-go:disabled{background:var(--green-dim);cursor:not-allowed;box-shadow:none}
+.btn-rst{
+  font-family:'IBM Plex Mono',monospace;font-size:0.62rem;
+  background:none;border:1px solid var(--border);color:var(--muted2);
+  padding:0.35rem 0.7rem;cursor:pointer;border-radius:2px;transition:all .15s;
+}
+.btn-rst:hover{border-color:var(--amber);color:var(--amber)}
+.st-line{font-size:0.6rem;color:var(--muted2);margin-left:auto}
+.load-src{font-size:0.6rem;color:var(--muted2);background:none;border:none;
+  cursor:pointer;text-decoration:underline;padding:0.2rem 0}
+.load-src:hover{color:var(--green)}
+
+/* ══════════════════════════ RIGHT COLUMN ══════════════════════════ */
+.right{border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+
+/* Episode history chart */
+.hist-chart{padding:0.7rem 0.9rem;border-bottom:1px solid var(--border);flex-shrink:0}
+.hist-svg-wrap{width:100%;height:90px;margin-top:0.4rem}
+
+/* leaderboard / run table */
+.run-list{flex:1;overflow-y:auto;padding:0.5rem 0.9rem;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+.run-hd{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;
+  font-size:0.56rem;letter-spacing:1.5px;text-transform:uppercase;
+  color:var(--muted2);padding:0.3rem 0;border-bottom:1px solid var(--border);
+  margin-bottom:0.3rem}
+.run-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;
+  font-size:0.65rem;padding:0.25rem 0;border-bottom:1px solid rgba(24,32,40,.5);
+  animation:fi .2s ease;cursor:default;transition:background .15s}
+.run-row:hover{background:var(--surface)}
+.run-task{color:var(--text)}
+.run-score{font-weight:600}
+.run-score.s-great{color:var(--green)}
+.run-score.s-ok{color:var(--amber)}
+.run-score.s-bad{color:var(--red)}
+.run-spd{color:var(--text-hi)}
+.run-ok{color:var(--muted2)}
+
+/* source viewer */
+.src-block{
+  background:#040708;border:1px solid var(--border);
+  border-radius:2px;font-size:0.6rem;color:#5a9070;
+  white-space:pre-wrap;word-break:break-word;
+  max-height:160px;overflow-y:auto;
+  padding:0.5rem;line-height:1.4;
+  scrollbar-width:thin;scrollbar-color:var(--border) transparent;
+  display:none;margin-top:0.4rem;
+}
+
+/* scrollbar */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- ══ HEADER ══ -->
+<div class="hdr">
+  <div class="logo">PGO<em>·</em>OpenEnv</div>
+  <div class="hdr-tag">PLAYGROUND</div>
+  <div class="hdr-tag">HUMAN AGENT</div>
+  <div class="hdr-status">
+    <span class="dot" id="dot-env"></span>
+    <span id="env-st">connecting…</span>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- ══════ LEFT: task + profile ══════ -->
+  <div class="left">
+    <div class="panel-label">Task Selection</div>
+
+    <div class="task-list">
+      <button class="tbtn active" id="tb-cache_thrash"     onclick="pickTask('cache_thrash')">
+        cache_thrash <span class="tbadge easy">EASY</span>
+      </button>
+      <button class="tbtn" id="tb-malloc_hotpath"   onclick="pickTask('malloc_hotpath')">
+        malloc_hotpath <span class="tbadge medium">MEDIUM</span>
+      </button>
+      <button class="tbtn" id="tb-quadratic_search" onclick="pickTask('quadratic_search')">
+        quadratic_search <span class="tbadge hard">HARD</span>
+      </button>
+    </div>
+
+    <div class="panel-label">Live Profile</div>
+    <div class="profile-scroll" id="prof-panel">
+      <div style="color:var(--muted);font-size:.68rem;padding:.4rem 0">
+        Click RESET to load performance profile.
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ MIDDLE: score + log + actions ══════ -->
+  <div class="mid">
+
+    <!-- Score chart -->
+    <div class="chart-section">
+      <div class="chart-top">
+        <span class="chart-title">Cumulative Reward</span>
+        <span class="chart-score zero" id="cs-total">0.00</span>
+        <span class="chart-max">/ 1.00</span>
+      </div>
+
+      <div class="chart-wrap">
+        <svg id="score-svg" viewBox="0 0 400 80" preserveAspectRatio="none">
+          <!-- grid lines -->
+          <line x1="0" y1="20" x2="400" y2="20" stroke="#182028" stroke-width="0.5"/>
+          <line x1="0" y1="40" x2="400" y2="40" stroke="#182028" stroke-width="0.5"/>
+          <line x1="0" y1="60" x2="400" y2="60" stroke="#182028" stroke-width="0.5"/>
+          <!-- y-axis labels -->
+          <text x="2" y="19"  fill="#2e4838" font-size="6" font-family="monospace">1.0</text>
+          <text x="2" y="39"  fill="#2e4838" font-size="6" font-family="monospace">0.5</text>
+          <text x="2" y="59"  fill="#2e4838" font-size="6" font-family="monospace">0.25</text>
+          <!-- step markers -->
+          <line x1="133" y1="0" x2="133" y2="80" stroke="#182028" stroke-width="0.5" stroke-dasharray="2,2"/>
+          <line x1="266" y1="0" x2="266" y2="80" stroke="#182028" stroke-width="0.5" stroke-dasharray="2,2"/>
+          <text x="125" y="77" fill="#2e4838" font-size="5.5" font-family="monospace">ANALYSIS</text>
+          <text x="240" y="77" fill="#2e4838" font-size="5.5" font-family="monospace">OPTIMIZE</text>
+          <text x="350" y="77" fill="#2e4838" font-size="5.5" font-family="monospace">REFINE</text>
+          <!-- shaded area under line (updated by JS) -->
+          <path id="chart-area" d="M 0,80 L 0,80 Z" fill="rgba(0,230,118,0.06)"/>
+          <!-- main line (updated by JS) -->
+          <polyline id="chart-line" points="0,80" fill="none"
+            stroke="#00e676" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+          <!-- dots (added by JS) -->
+          <g id="chart-dots"></g>
+        </svg>
+      </div>
+
+      <!-- 5-component breakdown -->
+      <div class="comp-bars">
+        <div class="comp-item">
+          <div class="comp-label">Diagnose</div>
+          <div class="comp-track"><div class="comp-fill" id="cb-diag"></div></div>
+          <div class="comp-val zero" id="cv-diag">—</div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-label">Compile</div>
+          <div class="comp-track"><div class="comp-fill" id="cb-comp"></div></div>
+          <div class="comp-val zero" id="cv-comp">—</div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-label">Correct</div>
+          <div class="comp-track"><div class="comp-fill" id="cb-corr"></div></div>
+          <div class="comp-val zero" id="cv-corr">—</div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-label">Speedup</div>
+          <div class="comp-track"><div class="comp-fill" id="cb-perf" style="background:var(--amber)"></div></div>
+          <div class="comp-val zero" id="cv-perf">—</div>
+        </div>
+        <div class="comp-item">
+          <div class="comp-label">Predict</div>
+          <div class="comp-track"><div class="comp-fill" id="cb-pred"></div></div>
+          <div class="comp-val zero" id="cv-pred">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step progress row -->
+    <div class="step-row">
+      <div class="step-pip active" id="pip-1"><span>1·ANALYSIS</span><span class="pip-r" id="pr-1"></span></div>
+      <div class="step-arrow">›</div>
+      <div class="step-pip" id="pip-2"><span>2·OPTIMIZE</span><span class="pip-r" id="pr-2"></span></div>
+      <div class="step-arrow">›</div>
+      <div class="step-pip" id="pip-3"><span>3·REFINE</span><span class="pip-r" id="pr-3"></span></div>
+      <div class="ep-hist" id="ep-hist"></div>
+    </div>
+
+    <!-- Log terminal -->
+    <div class="log-term" id="log"></div>
+
+    <!-- Action panel -->
+    <div class="action-panel">
+      <div id="done-banner" class="done-banner"></div>
+
+      <div class="tabs">
+        <button class="tab active" id="t-analysis"     onclick="switchTab('analysis')">① Analysis</button>
+        <button class="tab"        id="t-optimization" onclick="switchTab('optimization')" disabled>② Optimize</button>
+        <button class="tab"        id="t-refinement"   onclick="switchTab('refinement')"   disabled>③ Refine</button>
+      </div>
+
+      <!-- Analysis form -->
+      <div id="f-analysis" class="fields">
+        <div class="fr">
+          <span class="fl">hot_functions</span>
+          <input class="fi" id="fa-fns" placeholder="e.g. matrix_multiply" />
+        </div>
+        <div class="fr">
+          <span class="fl">bottleneck_type</span>
+          <select class="fi" id="fa-bt">
+            <option value="cache_miss">cache_miss</option>
+            <option value="memory_alloc">memory_alloc</option>
+            <option value="algorithmic_complexity">algorithmic_complexity</option>
+            <option value="branch_misprediction">branch_misprediction</option>
+            <option value="io_bound">io_bound</option>
+            <option value="false_sharing">false_sharing</option>
+            <option value="unknown">unknown</option>
+          </select>
+        </div>
+        <div class="fr">
+          <span class="fl">root_cause</span>
+          <textarea class="fi" id="fa-rc" rows="2" placeholder="Reference specific metrics — IPC, L1 miss rate, LLC miss count, flamegraph…"></textarea>
+        </div>
+        <div class="fr">
+          <span class="fl">opt_strategy</span>
+          <textarea class="fi" id="fa-st" rows="1" placeholder="Concrete fix: loop reorder, remove malloc, hash table…"></textarea>
+        </div>
+      </div>
+
+      <!-- Optimize form -->
+      <div id="f-optimization" class="fields" style="display:none">
+        <div class="fr">
+          <span class="fl">optimized_code</span>
+          <div style="flex:1;display:flex;flex-direction:column;gap:.3rem">
+            <textarea class="fi code" id="fo-code" rows="5" placeholder="Complete compilable C source…"></textarea>
+            <button class="load-src" onclick="loadSrc()">↓ load original source to edit</button>
+          </div>
+        </div>
+        <div class="fr">
+          <span class="fl">predicted_speedup</span>
+          <input class="fi" id="fo-spd" type="number" step="0.1" min="0.1" max="200" value="2.0" style="max-width:80px">
+          <span style="font-size:.65rem;color:var(--muted2);padding:.3rem .4rem">× over baseline</span>
+        </div>
+        <div class="fr">
+          <span class="fl">explanation</span>
+          <textarea class="fi" id="fo-ex" rows="1" placeholder="What changed and why it helps…"></textarea>
+        </div>
+      </div>
+
+      <!-- Refine form -->
+      <div id="f-refinement" class="fields" style="display:none">
+        <div class="fr">
+          <span class="fl">improved_code</span>
+          <textarea class="fi code" id="fr-code" rows="5" placeholder="Refined C source (based on execution feedback)…"></textarea>
+        </div>
+        <div class="fr">
+          <span class="fl">changes_made</span>
+          <textarea class="fi" id="fr-ch" rows="1" placeholder="Specific changes vs previous submission…"></textarea>
+        </div>
+      </div>
+
+      <div class="submit-row">
+        <button class="btn-go"  id="btn-go"  onclick="doStep()" disabled>SUBMIT</button>
+        <button class="btn-rst"              onclick="doReset()">↺ RESET</button>
+        <span class="st-line" id="st">pick a task · click RESET</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════ RIGHT: history ══════ -->
+  <div class="right">
+    <div class="panel-label">Score History</div>
+
+    <!-- sparkline of past episodes -->
+    <div class="hist-chart">
+      <div style="font-size:.58rem;letter-spacing:2px;color:var(--muted2)">PAST EPISODES (up to 12)</div>
+      <div class="hist-svg-wrap">
+        <svg id="hist-svg" viewBox="0 0 260 90" preserveAspectRatio="none" width="100%" height="100%">
+          <line x1="0" y1="30" x2="260" y2="30" stroke="#182028" stroke-width="0.5"/>
+          <line x1="0" y1="60" x2="260" y2="60" stroke="#182028" stroke-width="0.5"/>
+          <text x="1" y="29"  fill="#2e4838" font-size="6" font-family="monospace">1.0</text>
+          <text x="1" y="59"  fill="#2e4838" font-size="6" font-family="monospace">0.5</text>
+          <text x="1" y="88"  fill="#2e4838" font-size="6" font-family="monospace">0.0</text>
+          <polyline id="hist-line" points="" fill="none"
+            stroke="#00e676" stroke-width="1.2" stroke-linejoin="round"/>
+          <g id="hist-dots"></g>
+        </svg>
+      </div>
+    </div>
+
+    <div class="panel-label">Run Log</div>
+    <div class="run-list">
+      <div class="run-hd"><span>Task</span><span>Score</span><span>Speedup</span><span>OK?</span></div>
+      <div id="run-rows"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+//  State
+// ══════════════════════════════════════════════════════════════
+const ENV = window.location.origin;
+let sid      = null;
+let task     = 'cache_thrash';
+let epStep   = 0;      // 0=idle, 1=awaiting analysis, 2=awaiting opt, 3=awaiting refine
+let done     = false;
+let totalR   = 0;
+let obs      = null;
+
+// Chart data: array of {x, y} cumulative reward points
+// x in [0..400], y in [0..80] (SVG coords, 0=top=1.0, 80=bottom=0.0)
+let chartPts = [{x:0, y:80}]; // start at (step0, reward=0)
+const STEP_X = [0, 133, 266, 400]; // x positions for reset, step1, step2, step3
+
+// History: [{task, score, speedup, success}]
+let history  = [];
+
+// ══════════════════════════════════════════════════════════════
+//  Bootstrap
+// ══════════════════════════════════════════════════════════════
+window.addEventListener('DOMContentLoaded', async () => {
+  await checkHealth();
+  setInterval(checkHealth, 15000);
+});
+
+async function checkHealth() {
+  try {
+    const r = await fetch(`${ENV}/health`);
+    const d = await r.json();
+    el('env-st').textContent = `online · ${d.sessions||0} sessions`;
+    el('env-st').style.color = 'var(--green)';
+    el('dot-env').style.background = 'var(--green)';
+  } catch {
+    el('env-st').textContent = 'offline';
+    el('env-st').style.color = 'var(--red)';
+    el('dot-env').style.background = 'var(--red)';
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Task selection
+// ══════════════════════════════════════════════════════════════
+function pickTask(t) {
+  task = t;
+  document.querySelectorAll('.tbtn').forEach(b => b.classList.remove('active'));
+  el(`tb-${t}`).classList.add('active');
+  setSt(`task: ${t} — click RESET`);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Reset
+// ══════════════════════════════════════════════════════════════
+async function doReset() {
+  setSt('resetting…');
+  epStep = 0; done = false; totalR = 0; obs = null;
+  chartPts = [{x:0, y:80}];
+  el('done-banner').style.display = 'none';
+  clearComps(); clearStepPips(); resetChart();
+  el('cs-total').textContent = '0.00'; el('cs-total').className = 'chart-score zero';
+
+  try {
+    const url = sid ? `${ENV}/reset?session_id=${sid}` : `${ENV}/reset`;
+    const d = await api('POST', url, {task_id: task});
+    sid = d.session_id; obs = d.observation;
+    epStep = 1;
+
+    renderProfile(obs.profile_report);
+    loadSrc();   // pre-fill code field with original
+    switchTab('analysis');
+    enableTab('analysis'); disableTab('optimization'); disableTab('refinement');
+    el('btn-go').disabled = false;
+    activatePip(1);
+
+    log('ls', `[START] task=${task}  session=${sid.slice(0,8)}…`);
+    const lat = obs.profile_report.latency;
+    const ctr = obs.profile_report.counters;
+    log('info', `profile: p50=${lat.p50_ms.toFixed(1)}ms  p99=${lat.p99_ms.toFixed(1)}ms  IPC=${ctr.ipc.toFixed(3)}  LLC-miss=${ctr.llc_miss_rate_pct.toFixed(1)}%`);
+    setSt('step 1/3 — submit analysis');
+  } catch(e) {
+    log('err', `reset failed: ${e.message}`);
+    setSt('reset failed');
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Step
+// ══════════════════════════════════════════════════════════════
+async function doStep() {
+  if (!sid || done) return;
+  el('btn-go').disabled = true;
+  setSt('submitting…');
+
+  const activeTab = document.querySelector('.tab.active')?.id?.replace('t-','');
+  let action;
+  try {
+    action = buildAction(activeTab);
+  } catch(err) {
+    setSt(err.message); el('btn-go').disabled = false; return;
+  }
+
+  try {
+    const d = await api('POST', `${ENV}/step?session_id=${sid}`, action);
+    const rw = d.reward;
+    obs  = d.observation;
+    done = d.done;
+
+    // Accumulate reward
+    totalR += rw.total || 0;
+    totalR  = Math.min(1.0, Math.round(totalR*1000)/1000);
+
+    // Animate score number
+    animateScore(totalR);
+
+    // Update chart
+    const xIdx = epStep;   // 1, 2, or 3
+    const svgX = STEP_X[xIdx];
+    const svgY = rewardToY(totalR);
+    chartPts.push({x: svgX, y: svgY});
+    drawChart();
+
+    // Update component bars
+    updateComps(rw);
+    markPip(epStep, rw.total);
+
+    // Log
+    const sp = rw.speedup_achieved ? ` speedup=${rw.speedup_achieved.toFixed(2)}×` : '';
+    log('step', `[STEP] step=${epStep}  action=${activeTab}  reward=${rw.total.toFixed(2)}${sp}  done=${done}`);
+    if (rw.compile_error)  log('err',  `  compile error: ${rw.compile_error.slice(0,120)}`);
+    if (rw.test_failures?.length) rw.test_failures.forEach(f => log('err', `  test: ${f}`));
+    if (obs.analysis_feedback) log('info', `  → ${obs.analysis_feedback}`);
+    if (obs.execution_result?.speedup_achieved)
+      log('info', `  speedup achieved: ${obs.execution_result.speedup_achieved.toFixed(2)}×  (target: ${obs.execution_result.target_speedup}×)`);
+
+    epStep++;
+
+    if (done || epStep > 3) {
+      // Episode ended
+      const success = totalR >= 0.5;
+      const sp2 = d.reward.speedup_achieved;
+      log('end', `[END] success=${success}  total_reward=${totalR.toFixed(2)}`);
+      showDone(success, sp2);
+      setSt('episode done — RESET to play again');
+
+      // Push to history
+      const entry = {task, score: totalR, speedup: sp2 || null, success};
+      history.push(entry);
+      renderHistory();
+    } else {
+      // Unlock next tab
+      if (activeTab === 'analysis') {
+        enableTab('optimization'); switchTab('optimization');
+        setSt('step 2/3 — submit optimized C code');
+        activatePip(2);
+      } else if (activeTab === 'optimization') {
+        enableTab('refinement'); switchTab('refinement');
+        el('fr-code').value = el('fo-code').value;
+        setSt('step 3/3 — refine (optional improvement)');
+        activatePip(3);
+      }
+      el('btn-go').disabled = false;
+    }
+
+  } catch(e) {
+    log('err', `step error: ${e.message}`);
+    setSt(`error: ${e.message}`);
+    el('btn-go').disabled = false;
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Action builders
+// ══════════════════════════════════════════════════════════════
+function buildAction(tab) {
+  if (tab === 'analysis') {
+    const rc = val('fa-rc'); const st = val('fa-st');
+    if (rc.length < 20) throw new Error('root_cause must be ≥20 chars');
+    if (st.length < 20) throw new Error('opt_strategy must be ≥20 chars');
+    return {
+      action_type:'analysis',
+      hot_functions: val('fa-fns').split(',').map(s=>s.trim()).filter(Boolean),
+      bottleneck_type: val('fa-bt'),
+      root_cause: rc,
+      optimization_strategy: st,
+    };
+  }
+  if (tab === 'optimization') {
+    const code = val('fo-code'); const ex = val('fo-ex');
+    if (code.length < 50) throw new Error('optimized_code must be ≥50 chars');
+    if (ex.length < 20)   throw new Error('explanation must be ≥20 chars');
+    return {
+      action_type:'optimization',
+      optimized_code: code,
+      predicted_speedup: parseFloat(val('fo-spd')) || 1.0,
+      explanation: ex,
+    };
+  }
+  if (tab === 'refinement') {
+    const code = val('fr-code'); const ch = val('fr-ch');
+    if (code.length < 50) throw new Error('optimized_code must be ≥50 chars');
+    if (ch.length < 20)   throw new Error('changes_made must be ≥20 chars');
+    return {action_type:'refinement', optimized_code: code, changes_made: ch};
+  }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Score chart
+// ══════════════════════════════════════════════════════════════
+function rewardToY(r) {
+  // reward 0→1 maps to SVG y 72→4 (leave margins)
+  return 72 - r * 68;
+}
+
+function drawChart() {
+  const svg  = el('chart-line');
+  const area = el('chart-area');
+  const dots = el('chart-dots');
+
+  const pts  = chartPts.map(p => `${p.x},${p.y}`).join(' ');
+  svg.setAttribute('points', pts);
+
+  // filled area
+  const last = chartPts[chartPts.length-1];
+  const areaPath = `M 0,80 L ${chartPts.map(p=>`${p.x},${p.y}`).join(' L ')} L ${last.x},80 Z`;
+  area.setAttribute('d', areaPath);
+
+  // dots
+  dots.innerHTML = chartPts.slice(1).map(p => {
+    const r = (80-p.y)/68;
+    const fill = r >= 0.75 ? '#00e676' : r >= 0.4 ? '#ffab00' : '#ff5252';
+    return `<circle cx="${p.x}" cy="${p.y}" r="3" fill="${fill}" stroke="#040708" stroke-width="1">
+      <animate attributeName="r" values="0;3" dur=".3s" fill="freeze"/>
+    </circle>
+    <text x="${p.x+4}" y="${p.y-3}" fill="${fill}" font-size="7" font-family="monospace">${r.toFixed(2)}</text>`;
+  }).join('');
+}
+
+function resetChart() {
+  el('chart-line').setAttribute('points','0,80');
+  el('chart-area').setAttribute('d','M 0,80 L 0,80 Z');
+  el('chart-dots').innerHTML = '';
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Score counter animation
+// ══════════════════════════════════════════════════════════════
+function animateScore(target) {
+  const el_s = el('cs-total');
+  let start = parseFloat(el_s.textContent) || 0;
+  const dur = 600; const t0 = performance.now();
+  el_s.className = 'chart-score' + (target === 0 ? ' zero' : '');
+  function step(now) {
+    const p = Math.min(1, (now-t0)/dur);
+    const ease = 1 - Math.pow(1-p, 3);
+    const cur  = start + (target-start)*ease;
+    el_s.textContent = cur.toFixed(2);
+    if (p < 1) requestAnimationFrame(step);
+    else el_s.textContent = target.toFixed(2);
+  }
+  requestAnimationFrame(step);
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Component breakdown bars
+// ══════════════════════════════════════════════════════════════
+const COMP_MAP = [
+  ['diag', 'diagnostic_score',   0.10],
+  ['comp', 'compilation_score',  0.15],
+  ['corr', 'correctness_score',  0.30],
+  ['perf', 'performance_score',  0.40],
+  ['pred', 'prediction_score',   0.05],
+];
+
+function updateComps(rw) {
+  COMP_MAP.forEach(([key, field, max]) => {
+    const v = rw[field] ?? null;
+    if (v === null || v === undefined) return;
+    const pct = (v/max)*100;
+    const fill = el(`cb-${key}`); const label = el(`cv-${key}`);
+    fill.style.width = `${pct}%`;
+    label.textContent = v.toFixed(2);
+    label.className = `comp-val${v===0?' zero':''}`;
+  });
+}
+
+function clearComps() {
+  COMP_MAP.forEach(([key]) => {
+    el(`cb-${key}`).style.width = '0%';
+    el(`cv-${key}`).textContent = '—';
+    el(`cv-${key}`).className = 'comp-val zero';
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Step pip indicators
+// ══════════════════════════════════════════════════════════════
+function activatePip(n) {
+  [1,2,3].forEach(i => {
+    el(`pip-${i}`).className = 'step-pip' + (i===n?' active':'');
+  });
+}
+function markPip(n, r) {
+  const p = el(`pip-${n}`);
+  p.classList.remove('active'); p.classList.add('done');
+  el(`pr-${n}`).textContent = ` +${r.toFixed(2)}`;
+}
+function clearStepPips() {
+  [1,2,3].forEach(i => {
+    const p = el(`pip-${i}`);
+    p.className = 'step-pip' + (i===1?' active':'');
+    el(`pr-${i}`).textContent = '';
+  });
+}
+
+// ══════════════════════════════════════════════════════════════
+//  History chart + table
+// ══════════════════════════════════════════════════════════════
+function renderHistory() {
+  const runs = history.slice(-12);
+
+  // Table
+  const rows = el('run-rows');
+  rows.innerHTML = runs.slice().reverse().map(r => {
+    const sc = r.score;
+    const cls = sc >= 0.75 ? 's-great' : sc >= 0.4 ? 's-ok' : 's-bad';
+    const sp = r.speedup ? `${r.speedup.toFixed(1)}×` : '—';
+    return `<div class="run-row">
+      <span class="run-task">${r.task.replace('_','·')}</span>
+      <span class="run-score ${cls}">${r.score.toFixed(2)}</span>
+      <span class="run-spd">${sp}</span>
+      <span class="run-ok">${r.success ? '✓' : '✗'}</span>
+    </div>`;
+  }).join('');
+
+  // Episode history widget in step row
+  el('ep-hist').innerHTML = runs.slice(-5).map((r,i) => {
+    const c = r.score >= 0.75 ? 'var(--green)' : r.score >= 0.4 ? 'var(--amber)' : 'var(--red)';
+    return `<span><span class="eh-r" style="color:${c}">${r.score.toFixed(2)}</span>${r.task[0].toUpperCase()}</span>`;
+  }).join('');
+
+  // Sparkline
+  if (runs.length < 2) return;
+  const W=260, H=90, pad=8;
+  const xs = runs.map((_,i) => pad + i*(W-2*pad)/(runs.length-1));
+  const ys = runs.map(r => H - pad - r.score*(H-2*pad));
+  const pts = xs.map((x,i)=>`${x},${ys[i]}`).join(' ');
+  el('hist-line').setAttribute('points', pts);
+
+  el('hist-dots').innerHTML = runs.map((r,i) => {
+    const fill = r.score >= 0.75 ? '#00e676' : r.score >= 0.4 ? '#ffab00' : '#ff5252';
+    return `<circle cx="${xs[i]}" cy="${ys[i]}" r="2.5" fill="${fill}" stroke="#040708" stroke-width="0.8"/>`;
+  }).join('');
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Profile renderer
+// ══════════════════════════════════════════════════════════════
+function renderProfile(pr) {
+  if (!pr) return;
+  const lat = pr.latency || {}, ctr = pr.counters || {}, hf = pr.hot_functions || [];
+
+  function cls(v, w, c) { return v >= c ? 'crit' : v >= w ? 'warn' : ''; }
+  function clsInv(v, w, c) { return v <= c ? 'crit' : v <= w ? 'warn' : ''; }
+
+  function mrow(label, val, klass='') {
+    return `<div class="mrow"><span class="mlabel">${label}</span><span class="mval ${klass}">${val}</span></div>`;
+  }
+  function mbar(pct, klass='') {
+    return `<div class="mbar"><div class="mfill ${klass}" style="width:${Math.min(100,pct)}%"></div></div>`;
+  }
+
+  const ratio = lat.p99_p50_ratio || 0;
+  const l1c  = cls(ctr.l1_miss_rate_pct||0, 20, 35);
+  const llcc = cls(ctr.llc_miss_rate_pct||0, 30, 60);
+  const brc  = cls(ctr.branch_miss_rate_pct||0, 3, 8);
+  const ipcc = clsInv(ctr.ipc||0, 2, 1);
+
+  const hotRows = hf.map(fn => {
+    const fc = fn.time_pct > 80 ? 'crit' : fn.time_pct > 50 ? 'warn' : '';
+    return mrow(fn.name, `${fn.time_pct.toFixed(1)}% (×${fn.call_count})`, fc)
+         + mbar(fn.time_pct, fc);
+  }).join('');
+
+  el('prof-panel').innerHTML = `
+    <div class="pgroup">
+      <div class="pgroup-hd">LATENCY · ${lat.n_runs||0} runs</div>
+      ${mrow('p50 (median)', `${(lat.p50_ms||0).toFixed(1)} ms`)}
+      ${mrow('p90', `${(lat.p90_ms||0).toFixed(1)} ms`)}
+      ${mrow('p99 ← SLO', `${(lat.p99_ms||0).toFixed(1)} ms`, cls(ratio,1.2,1.5))}
+      ${mrow('p99/p50 ratio', ratio.toFixed(3)+'×', cls(ratio,1.2,1.5))}
+      ${mrow('mean ± σ', `${(lat.mean_ms||0).toFixed(1)} ± ${(lat.std_ms||0).toFixed(1)} ms`)}
+    </div>
+    <div class="pgroup">
+      <div class="pgroup-hd">HARDWARE · ${ctr.source||'?'}</div>
+      ${mrow('IPC', (ctr.ipc||0).toFixed(3), ipcc)}
+      ${mbar((ctr.ipc||0)/4*100, ipcc)}
+      ${mrow('stall cycles', `${(ctr.stall_cycles_pct||0).toFixed(1)}%`, cls(ctr.stall_cycles_pct||0,50,80))}
+      ${mrow('L1 miss rate', `${(ctr.l1_miss_rate_pct||0).toFixed(1)}%`, l1c)}
+      ${mbar(ctr.l1_miss_rate_pct||0, l1c)}
+      ${mrow('LLC miss rate', `${(ctr.llc_miss_rate_pct||0).toFixed(1)}%`, llcc)}
+      ${mbar(ctr.llc_miss_rate_pct||0, llcc)}
+      ${mrow('branch miss', `${(ctr.branch_miss_rate_pct||0).toFixed(1)}%`, brc)}
+      ${mbar(ctr.branch_miss_rate_pct||0, brc)}
+      ${mrow('est. mem BW', `${(ctr.memory_bandwidth_est_mbs||0).toFixed(0)} MB/s`)}
+    </div>
+    <div class="pgroup">
+      <div class="pgroup-hd">HOT FUNCTIONS</div>
+      ${hotRows}
+    </div>
+    <div class="pgroup">
+      <div class="pgroup-hd">FLAMEGRAPH</div>
+      <div class="flame-box">${escHtml(pr.flamegraph_ascii||'')}</div>
+    </div>
+  `;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Done banner
+// ══════════════════════════════════════════════════════════════
+function showDone(success, speedup) {
+  const b = el('done-banner');
+  b.style.display = 'block';
+  b.className = success ? 'done-banner' : 'done-banner fail';
+  const sp = speedup ? ` · ${speedup.toFixed(2)}× speedup` : '';
+  b.innerHTML = success
+    ? `<span class="big">✓ SOLVED</span>Score: ${totalR.toFixed(2)} / 1.00${sp}`
+    : `<span class="big">✗ INCOMPLETE</span>Score: ${totalR.toFixed(2)} / 1.00${sp} · Reset and try again`;
+}
+
+// ══════════════════════════════════════════════════════════════
+//  Tabs
+// ══════════════════════════════════════════════════════════════
+function switchTab(name) {
+  ['analysis','optimization','refinement'].forEach(t => {
+    el(`f-${t}`).style.display = t===name ? 'flex' : 'none';
+    el(`f-${t}`).style.flexDirection = 'column';
+    el(`t-${t}`).classList.toggle('active', t===name);
+  });
+}
+function enableTab(n)  { el(`t-${n}`).disabled = false; }
+function disableTab(n) { el(`t-${n}`).disabled = true; }
+
+// ══════════════════════════════════════════════════════════════
+//  Helpers
+// ══════════════════════════════════════════════════════════════
+function el(id)     { return document.getElementById(id); }
+function val(id)    { return el(id).value.trim(); }
+function setSt(msg) { el('st').textContent = msg; }
+function loadSrc()  { if (obs?.source_code) el('fo-code').value = obs.source_code; }
+
+async function api(method, url, body) {
+  const r = await fetch(url, {
+    method, headers: {'Content-Type':'application/json'},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!r.ok) { const e=await r.json(); throw new Error(e.detail||r.statusText); }
+  return r.json();
+}
+
+function log(type, msg) {
+  const term = el('log');
+  const now  = new Date();
+  const ts   = `${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  const line = document.createElement('div');
+  line.className = `ll ${type}`;
+  line.innerHTML = `<span class="ts">${ts}</span><span>${escHtml(msg)}</span>`;
+  term.appendChild(line);
+  term.scrollTop = term.scrollHeight;
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+</script>
+</body>
+</html>
